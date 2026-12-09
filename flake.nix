@@ -38,6 +38,12 @@
             };
             luacheck.enable = true;
             gitleaks.enable = true;
+            jactionlint = {
+              enable = true;
+              entry = "${pkgs.lib.getExe pkgs.jactionlint} --shellcheck=${pkgs.lib.getExe pkgs.shellcheck}";
+              files = "^\\.github/workflows/";
+              types = [ "yaml" ];
+            };
             rex-config = {
               enable = true;
               entry = "rex config check init.lua";
