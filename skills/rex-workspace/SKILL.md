@@ -1,0 +1,31 @@
+---
+name: rex-workspace
+description: Determines where to work within the Rex environment (when REX_BLOCK is set). Use this when starting dev servers, running long tests/builds, tailing logs, monitoring CI, running other persistent/tracking commands, investigating or reviewing in a separate context, or switching to another branch.
+---
+
+# Choosing Where to Work in Rex
+
+Follow the rex skill for basic Rex operations. However, for deciding where work should take place, this skill takes precedence and overrides any conflicting examples in the rex skill (such as running tests in a separate tab via `rex run`).
+
+Evaluate the following rules from top to bottom based on your task, and go with the first match:
+
+1. **Working on a different branch**: Regardless of the goal, run `rex do new_task repo=<path relative to ghq root> branch=<branch name> --json`.
+2. **A separate task on the same branch (investigations, code reviews, etc.)**: Run `rex do new_derived_session purpose=<short English word describing the purpose (e.g., review)> --json`. Derived sessions inherit the current directory without creating a new worktree.
+3. **Running persistent processes or commands with output you want visible** (dev servers, long-running tests/builds, log tailing, CI monitoring, etc.):
+   Do not hide them in the background with Bash; run them in a pane or tab visible to the user.
+   - First, check the total number of panes in the current tab (including the one you are in).
+     Grab `.block.window_id` from `rex block inspect "$REX_BLOCK" --json` and pass it to `rex block ls -w <window_id> --json`.
+   - **3 or fewer panes (fewer than 4)**: Split the current pane using `rex split`.
+   - **4 or more panes**: Open a new tab in the current session using `rex window new`.
+   - In either case, pass `--focus=false`. For launch instructions, refer to the rex skill guide for each specific use case (use `--keep-open -- <command>` for tests/builds that need to run to completion; spawn a shell and run via `rex send` for dev servers).
+4. **Quick, one-off commands** (unit tests, grep, git, answering questions, etc.): Run them directly in the current pane without splitting or opening tabs in Rex.
+
+## Notes & Operational Rules
+
+- `new_derived_session` and `new_task` are custom actions defined in `init.lua` that handle session names, layout order, working directories, and worktrees automatically. Never try to replace them manually using `git worktree add` or `rex new`.
+- Session label format:
+  - `new_task`: `<repo's leaf directory name>/<branch>`
+  - `new_derived_session`: `<current session label>:<purpose>`
+- A new session acts as a "viewing screen" for the user to monitor progress. The agent itself stays in the current pane, targeting the new session's directory to run and continue commands. Retrieve the target directory from the command's JSON output: look for `worktree` (for `new_task`) or `cwd` (for `new_derived_session`).
+- Running the actions above will automatically switch the user's Rex view to the new session. Because of this, be sure to explicitly inform the user of: (1) the created session's label, (2) that their view has switched, and (3) that work will continue seamlessly from the current pane.
+- For one-off commands run in a separate pane or tab, verify their completion and output using `rex wait` and `rex capture` right before reporting the task as done. For background services like dev servers, use `rex capture` to confirm they have started successfully before moving on to the next step.
