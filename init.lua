@@ -112,11 +112,25 @@ local function ensure_session(label, cwd, initial_input)
   return session.session_id
 end
 
+-- `rex do` without -C delivers a queued client action only to a sole connected app,
+-- and exits 1 when there is none even though the action succeeded.
+local function select_session(ctx, session_id)
+  local list = rex.call("client.list")
+  local apps, caller_is_app = 0, false
+  for _, client in ipairs(list and list.clients or {}) do
+    if client.info and client.info.kind == "app" then
+      apps = apps + 1
+      if client.client_id == ctx.client_id then caller_is_app = true end
+    end
+  end
+  if caller_is_app or apps == 1 then rex.client.queue("session.select", { session_id = session_id }) end
+end
+
 rex.action {
   name = "new_task",
   title = "New Task…",
   args = { repo = "string?", branch = "string?" },
-  run = function(_, args)
+  run = function(ctx, args)
     local repo = args.repo
     if repo == nil then
       local repos = {}
@@ -138,8 +152,7 @@ rex.action {
     local worktree = ensure_worktree(task)
     -- Typed into a normal shell, so direnv applies and quitting nvim leaves a prompt.
     local session_id = ensure_session(task.label, worktree, "nvim\n")
-    -- Raises when run from the CLI without a client.
-    pcall(rex.client.queue, "session.select", { session_id = session_id })
+    select_session(ctx, session_id)
     return { session_id = session_id, worktree = worktree }
   end,
 }
@@ -201,8 +214,7 @@ rex.action {
         if err ~= nil then error(err, 0) end
       end)
     end
-    -- Raises when run from the CLI without a client.
-    pcall(rex.client.queue, "session.select", { session_id = session_id })
+    select_session(ctx, session_id)
     return { session_id = session_id, cwd = cwd }
   end,
 }
