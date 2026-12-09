@@ -219,3 +219,4 @@ rex.action {
   end,
 }
 rex.bind("ctrl+b>ctrl+d", "new_derived_session")
+rex.bind("ctrl+b>ctrl+u", "client.navigate.back")
