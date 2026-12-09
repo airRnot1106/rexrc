@@ -37,6 +37,7 @@
               package = treefmt.config.build.wrapper;
             };
             luacheck.enable = true;
+            gitleaks.enable = true;
             rex-config = {
               enable = true;
               entry = "rex config check init.lua";
