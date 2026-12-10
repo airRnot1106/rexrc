@@ -54,12 +54,27 @@ local block_cwd = session_groups.block_cwd
 local group_sessions = session_groups.group_sessions
 local pick_rows = session_groups.pick_rows
 
--- Returns the path of the worktree that has the task's branch checked out, creating it if needed.
-local function ensure_worktree(task)
-  local dir = output(exec { "ghq", "root" }):gsub("%s+$", "") .. "/" .. task.repo
-  local function git(...)
+local function task_of(repo, branch)
+  return {
+    repo = repo,
+    branch = branch,
+    dir = output(exec { "ghq", "root" }):gsub("%s+$", "") .. "/" .. repo,
+    worktree = home .. "/worktrees/" .. repo .. "/" .. branch,
+    label = repo:match("[^/]+$") .. "/" .. branch,
+  }
+end
+
+local function git_in(dir)
+  return function(...)
     return exec { "git", "-C", dir, ... }
   end
+end
+
+-- Returns the path of the worktree that has the task's branch checked out, creating it if needed.
+local function ensure_worktree(task)
+  if not exec({ "test", "-d", task.dir }).ok then output(exec({ "ghq", "get", task.repo }, 300)) end
+  local dir = task.dir
+  local git = git_in(dir)
   local function has_ref(ref)
     return git("rev-parse", "--verify", "--quiet", ref).ok
   end
@@ -143,12 +158,7 @@ rex.action {
     local branch = args.branch or rex.ui.input { title = "Branch" }
     if branch == nil or branch == "" then return end
 
-    local task = {
-      repo = repo,
-      branch = branch,
-      worktree = home .. "/worktrees/" .. repo .. "/" .. branch,
-      label = repo:match("[^/]+$") .. "/" .. branch,
-    }
+    local task = task_of(repo, branch)
     local worktree = ensure_worktree(task)
     -- Typed into a normal shell, so direnv applies and quitting the command leaves a prompt.
     local session_id = ensure_session(task.label, worktree, (args.command or "nvim") .. "\n")
