@@ -168,6 +168,43 @@ rex.action {
 }
 rex.bind("ctrl+b>ctrl+n", "new_task")
 
+-- Undoes new_task. Git refuses to drop uncommitted changes or unpushed commits, and then the
+-- error names what is left; running it again after a partial run finishes the rest.
+rex.action {
+  name = "close_task",
+  title = "Close Task",
+  args = { repo = "string", branch = "string" },
+  run = function(_, args)
+    local task = task_of(args.repo, args.branch)
+    local git = git_in(task.dir)
+    local result = { sessions = {}, worktree_removed = false, branch_deleted = false }
+
+    if exec({ "test", "-d", task.worktree }).ok then
+      output(git("worktree", "remove", task.worktree))
+      result.worktree_removed = true
+    end
+
+    for _, session in ipairs(sessions()) do
+      if session.label == task.label or session.label:sub(1, #task.label + 1) == task.label .. ":" then
+        with_session(session.session_id, function()
+          local _, err = rex.call("session.destroy", { session_id = session.session_id })
+          if err ~= nil then error(err, 0) end
+        end)
+        result.sessions[#result.sessions + 1] = session.label
+      end
+    end
+
+    if git("rev-parse", "--verify", "--quiet", "refs/heads/" .. task.branch).ok then
+      exec({ "git", "-C", task.dir, "fetch", "origin" }, 15)
+      -- Without an upstream, `branch -d` compares with HEAD and refuses a pushed branch.
+      git("branch", "--set-upstream-to=origin/" .. task.branch, task.branch)
+      output(git("branch", "-d", task.branch))
+      result.branch_deleted = true
+    end
+    return result
+  end,
+}
+
 rex.action {
   name = "group_sessions",
   title = "Group Sessions by Repository",
