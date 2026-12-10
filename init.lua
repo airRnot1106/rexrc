@@ -54,11 +54,21 @@ local block_cwd = session_groups.block_cwd
 local group_sessions = session_groups.group_sessions
 local pick_rows = session_groups.pick_rows
 
+local function checkout_of(repo)
+  return output(exec { "ghq", "root" }):gsub("%s+$", "") .. "/" .. repo
+end
+
+local function ensure_checkout(repo)
+  local dir = checkout_of(repo)
+  if not exec({ "test", "-d", dir }).ok then output(exec({ "ghq", "get", repo }, 300)) end
+  return dir
+end
+
 local function task_of(repo, branch)
   return {
     repo = repo,
     branch = branch,
-    dir = output(exec { "ghq", "root" }):gsub("%s+$", "") .. "/" .. repo,
+    dir = checkout_of(repo),
     worktree = home .. "/worktrees/" .. repo .. "/" .. branch,
     label = repo:match("[^/]+$") .. "/" .. branch,
   }
@@ -72,8 +82,7 @@ end
 
 -- Returns the path of the worktree that has the task's branch checked out, creating it if needed.
 local function ensure_worktree(task)
-  if not exec({ "test", "-d", task.dir }).ok then output(exec({ "ghq", "get", task.repo }, 300)) end
-  local dir = task.dir
+  local dir = ensure_checkout(task.repo)
   local git = git_in(dir)
   local function has_ref(ref)
     return git("rev-parse", "--verify", "--quiet", ref).ok
@@ -141,19 +150,36 @@ local function select_session(ctx, session_id)
   if caller_is_app or apps == 1 then rex.client.queue("session.select", { session_id = session_id }) end
 end
 
+local function pick_repo()
+  local repos = {}
+  for line in output(exec { "ghq", "list" }):gmatch("[^\n]+") do
+    repos[#repos + 1] = line
+  end
+  return rex.ui.pick { title = "Repository", items = repos }
+end
+
+rex.action {
+  name = "new_repo_session",
+  title = "New Repository Session…",
+  args = { repo = "string?" },
+  run = function(ctx, args)
+    local repo = args.repo or pick_repo()
+    if repo == nil or repo == "" then return end
+
+    local dir = ensure_checkout(repo)
+    local session_id = ensure_session(repo:match("[^/]+$"), dir)
+    select_session(ctx, session_id)
+    return { session_id = session_id, cwd = dir }
+  end,
+}
+rex.bind("ctrl+b>ctrl+r", "new_repo_session")
+
 rex.action {
   name = "new_task",
   title = "New Task…",
   args = { repo = "string?", branch = "string?", command = "string?" },
   run = function(ctx, args)
-    local repo = args.repo
-    if repo == nil then
-      local repos = {}
-      for line in output(exec { "ghq", "list" }):gmatch("[^\n]+") do
-        repos[#repos + 1] = line
-      end
-      repo = rex.ui.pick { title = "Repository", items = repos }
-    end
+    local repo = args.repo or pick_repo()
     if repo == nil or repo == "" then return end
     local branch = args.branch or rex.ui.input { title = "Branch" }
     if branch == nil or branch == "" then return end
