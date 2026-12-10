@@ -17,8 +17,8 @@ rex.action {
 rex.bind("tab_mode/n", "new_tab_and_exit_mode")
 rex.bind("tab_mode/]", "client.tab.next")
 rex.bind("tab_mode/[", "client.tab.previous")
-rex.bind("tab_mode/l", "client.tab.next")
-rex.bind("tab_mode/h", "client.tab.previous")
+rex.bind("tab_mode/j", "client.tab.next")
+rex.bind("tab_mode/k", "client.tab.previous")
 rex.bind("tab_mode/d", "client.tab.close")
 for i = 1, 9 do
   rex.bind("tab_mode/" .. i, "client.tab.goto", { index = i })
