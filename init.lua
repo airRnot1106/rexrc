@@ -129,7 +129,7 @@ end
 rex.action {
   name = "new_task",
   title = "New Task…",
-  args = { repo = "string?", branch = "string?" },
+  args = { repo = "string?", branch = "string?", command = "string?" },
   run = function(ctx, args)
     local repo = args.repo
     if repo == nil then
@@ -150,8 +150,8 @@ rex.action {
       label = repo:match("[^/]+$") .. "/" .. branch,
     }
     local worktree = ensure_worktree(task)
-    -- Typed into a normal shell, so direnv applies and quitting nvim leaves a prompt.
-    local session_id = ensure_session(task.label, worktree, "nvim\n")
+    -- Typed into a normal shell, so direnv applies and quitting the command leaves a prompt.
+    local session_id = ensure_session(task.label, worktree, (args.command or "nvim") .. "\n")
     select_session(ctx, session_id)
     return { session_id = session_id, worktree = worktree }
   end,
