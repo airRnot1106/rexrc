@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Runs check-orca-bots and posts a macOS notification when its findings change.
+set -uo pipefail
+
+state=${XDG_CACHE_HOME:-$HOME/.cache}/check-orca-bots.txt
+findings=$("$(dirname "$0")/check-orca-bots" "$@")
+
+if [ -z "$findings" ]; then
+  rm -f "$state"
+  exit 0
+fi
+[ "$findings" = "$(cat "$state" 2>/dev/null)" ] && exit 0
+mkdir -p "$(dirname "$state")"
+printf '%s\n' "$findings" >"$state"
+
+count=$(printf '%s\n' "$findings" | wc -l | tr -d ' ')
+first=$(printf '%s\n' "$findings" | head -1 | sed "s|^$HOME/.orca/bots/||")
+osascript - "$count" "$first" <<'EOF'
+on run argv
+  display notification (item 2 of argv) with title "Orca bot が Rex の規則を外れています" subtitle ((item 1 of argv) & " 件。全文は check-orca-bots で確認")
+end run
+EOF

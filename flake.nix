@@ -30,6 +30,28 @@
           programs.stylua.enable = true;
           programs.shfmt.enable = true;
         };
+        orca-bots-test = pkgs.writeShellApplication {
+          name = "orca-bots-test";
+          runtimeInputs = [
+            pkgs.bash
+            pkgs.coreutils
+            pkgs.gnugrep
+          ];
+          text = ''
+            for case in rex-new rex-kill git-worktree orchestration-send no-close-task; do
+              if findings=$(bash bin/check-orca-bots "tests/orca-bots/$case"); then
+                echo "check-orca-bots passed tests/orca-bots/$case, which breaks one rule" >&2
+                exit 1
+              fi
+              if [ "$(printf '%s\n' "$findings" | wc -l)" -ne 1 ]; then
+                printf 'check-orca-bots should find exactly one problem in tests/orca-bots/%s:\n%s\n' "$case" "$findings" >&2
+                exit 1
+              fi
+            done
+            bash bin/check-orca-bots tests/orca-bots/current
+            bash bin/check-orca-bots tests/orca-bots/no-rex
+          '';
+        };
         hooks = git-hooks.lib.${system}.run {
           src = self;
           hooks = {
@@ -41,6 +63,12 @@
             shellcheck = {
               enable = true;
               excludes = [ "^\\.envrc$" ];
+            };
+            orca-bots = {
+              enable = true;
+              entry = pkgs.lib.getExe orca-bots-test;
+              files = "^(bin/check-orca-bots|tests/orca-bots/)";
+              pass_filenames = false;
             };
             gitleaks.enable = true;
             jactionlint = {

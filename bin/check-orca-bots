@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Fails when an Orca bot that works through Rex does not follow the orca-rex-delegation skill.
+set -euo pipefail
+
+bots=${1:-$HOME/.orca/bots}
+status=0
+
+forbid() {
+  local soul=$1 pattern=$2 instead=$3
+  grep -n -i -E -e "$pattern" -- "$soul" | while IFS= read -r hit; do
+    echo "$soul:${hit%%:*}: ${instead}"
+  done | grep . && status=1
+  return 0
+}
+
+require() {
+  local soul=$1 word=$2 why=$3
+  grep -q -F -e "$word" -- "$soul" || {
+    echo "$soul: ${why}"
+    status=1
+  }
+}
+
+for soul in "$bots"/*/SOUL.md; do
+  [ -e "$soul" ] || continue
+  grep -q -i -E -e '(^|[^a-z])rex([^a-z]|$)' -- "$soul" || continue
+
+  forbid "$soul" 'rex new' 'rex new ではなく orca-rex-delegate でセッションを作る'
+  forbid "$soul" 'rex kill' 'rex kill ではなく rex do close_task で片付ける'
+  forbid "$soul" 'git .*(clone|worktree)' 'clone や worktree は new_task と close_task に任せる'
+  forbid "$soul" 'orchestration send' 'Rexのワーカーは orchestration send で報告できない。orca-rex-delegate が報告の方法を指示する'
+  require "$soul" 'orca-rex-delegate' 'Rexに委譲するなら orca-rex-delegate を使う'
+  require "$soul" 'close_task' 'Rexに委譲したら rex do close_task で片付ける'
+done
+
+exit "$status"
