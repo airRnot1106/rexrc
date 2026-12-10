@@ -28,6 +28,7 @@
           projectRootFile = "flake.nix";
           programs.nixfmt.enable = true;
           programs.stylua.enable = true;
+          programs.shfmt.enable = true;
         };
         hooks = git-hooks.lib.${system}.run {
           src = self;
@@ -37,6 +38,10 @@
               package = treefmt.config.build.wrapper;
             };
             luacheck.enable = true;
+            shellcheck = {
+              enable = true;
+              excludes = [ "^\\.envrc$" ];
+            };
             gitleaks.enable = true;
             jactionlint = {
               enable = true;
