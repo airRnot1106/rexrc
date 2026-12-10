@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Starts a Claude Code worker for an Orca bot in a new_task session and tells it how to report back.
+set -euo pipefail
+
+usage() {
+  echo "usage: orca-rex-delegate --bot NAME --repo github.com/OWNER/REPO --branch BRANCH --prompt-file FILE" >&2
+  exit 2
+}
+
+bot='' repo='' branch='' prompt_file=''
+while [ $# -gt 0 ]; do
+  case $1 in
+  --bot) bot=$2 ;;
+  --repo) repo=$2 ;;
+  --branch) branch=$2 ;;
+  --prompt-file) prompt_file=$2 ;;
+  *) usage ;;
+  esac
+  shift 2 || usage
+done
+[ -n "$bot" ] && [ -n "$repo" ] && [ -n "$branch" ] && [ -r "$prompt_file" ] || usage
+
+# Worktrees inherit Claude Code's folder trust from the main checkout. Without it the worker
+# stops at the trust prompt before reading its instructions.
+checkout="$(ghq root)/$repo"
+if ! jq -e --arg dir "$checkout" '.projects[$dir].hasTrustDialogAccepted == true' ~/.claude.json >/dev/null; then
+  echo "orca-rex-delegate: Claude Code does not trust $checkout yet. Ask your owner to run claude there once and trust it." >&2
+  exit 1
+fi
+
+home_chat=$(orca bot chats --bot "$bot" --json | jq -er '.result.chats[] | select(.home) | .id')
+
+prompt=$(mktemp -t orca-rex-delegate)
+{
+  cat "$prompt_file"
+  cat <<EOF
+
+## Rexでの作業の決まり
+- rex-workspace skillに従う。
+- 終わったら、途中で止めたときも、結果をファイルに書いて次のコマンドで${bot}に報告する。Rexの端末にはOrcaのterminal handleが無いので、\`orca orchestration send\` は使えない。
+  orca agent send ${home_chat} "\$(cat <報告ファイル>)" --json
+EOF
+} >"$prompt"
+
+rex "do" new_task "repo=$repo" "branch=$branch" "command=claude \"\$(cat $prompt)\"" --json
