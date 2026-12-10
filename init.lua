@@ -150,6 +150,16 @@ local function select_session(ctx, session_id)
   if caller_is_app or apps == 1 then rex.client.queue("session.select", { session_id = session_id }) end
 end
 
+-- The result tells a caller which pane to split to show output in the new session.
+local function open_session(ctx, session_id, result)
+  select_session(ctx, session_id)
+  result.session_id = session_id
+  result.block_id = with_session(session_id, function(view)
+    return blocks_focused_first(view)[1]
+  end)
+  return result
+end
+
 local function pick_repo()
   local repos = {}
   for line in output(exec { "ghq", "list" }):gmatch("[^\n]+") do
@@ -168,8 +178,7 @@ rex.action {
 
     local dir = ensure_checkout(repo)
     local session_id = ensure_session(repo:match("[^/]+$"), dir)
-    select_session(ctx, session_id)
-    return { session_id = session_id, cwd = dir }
+    return open_session(ctx, session_id, { cwd = dir })
   end,
 }
 rex.bind("ctrl+b>ctrl+r", "new_repo_session")
@@ -188,8 +197,7 @@ rex.action {
     local worktree = ensure_worktree(task)
     -- Typed into a normal shell, so direnv applies and quitting the command leaves a prompt.
     local session_id = ensure_session(task.label, worktree, (args.command or "nvim") .. "\n")
-    select_session(ctx, session_id)
-    return { session_id = session_id, worktree = worktree }
+    return open_session(ctx, session_id, { worktree = worktree })
   end,
 }
 rex.bind("ctrl+b>ctrl+n", "new_task")
@@ -287,8 +295,7 @@ rex.action {
         if err ~= nil then error(err, 0) end
       end)
     end
-    select_session(ctx, session_id)
-    return { session_id = session_id, cwd = cwd }
+    return open_session(ctx, session_id, { cwd = cwd })
   end,
 }
 rex.bind("ctrl+b>ctrl+d", "new_derived_session")
