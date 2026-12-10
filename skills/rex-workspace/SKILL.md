@@ -15,7 +15,7 @@ Split the request into separate pieces of work. For each piece, evaluate the fol
    Do not hide them in the background with Bash; run them in a pane or tab visible to the user.
    - First, check the total number of panes in the current tab (including the one you are in).
      Grab `.block.window_id` from `rex block inspect "$REX_BLOCK" --json` and pass it to `rex block ls -w <window_id> --json`.
-   - **3 or fewer panes (fewer than 4)**: Split your own pane using `rex split -b "$REX_BLOCK"`. Without `-b`, Rex splits whichever pane the user has focused.
+   - **3 or fewer panes (fewer than 4)**: Split your own pane using `rex split -b "$REX_BLOCK"`. Without `-b`, Rex splits whichever pane the user has focused. Pick the direction from your pane's width, `.columns` of `rex block call -b "$REX_BLOCK" size`: pass `--split=right` only when it is 160 or more, so both halves keep at least 80 columns; otherwise pass `--split=below`.
    - **4 or more panes**: Open a new tab in the current session using `rex window new`.
    - In either case, pass `--focus=false`. For launch instructions, refer to the rex skill guide for each specific use case (use `--keep-open -- <command>` for tests/builds that need to run to completion; spawn a shell and run via `rex send` for dev servers).
 4. **Quick, one-off commands** (unit tests, grep, git, answering questions, etc.): Run them directly in the current pane without splitting or opening tabs in Rex.
