@@ -2,6 +2,7 @@
 # Opens a worktree tab in Rex for one item that needs the owner, and hands its report to the
 # Claude Code pane there. Prints JSON. Runs again for the same label without opening a second tab.
 # usage: hermes-rex-open --repo OWNER/REPO --label LABEL --report-file FILE [--base REF]
+# REF is fetched from origin first, so it can be a commit only GitHub has.
 set -euo pipefail
 export PATH="$HOME/.local/bin:/etc/profiles/per-user/$USER/bin:$HOME/.nix-profile/bin:/usr/bin:/bin"
 
@@ -34,7 +35,8 @@ saved=$keep/${label//[^A-Za-z0-9._-]/_}.md
 cp "$report" "$saved"
 
 args=(name="$label" repo="$dir")
-[ -n "$base" ] && args+=(base="$base")
+# A base such as a PR's head commit may not be in the local clone yet
+[ -n "$base" ] && { git -C "$dir" fetch --quiet origin "$base"; args+=(base="$base"); }
 opened=$(rex "do" workspaces_open "${args[@]}" --json)
 window=$(jq -r .window_id <<<"$opened")
 session=$(rex ls --json | jq -r --arg l "$(jq -r .session <<<"$opened")" '.sessions[] | select(.label == $l) | .session_id')
@@ -50,12 +52,15 @@ for _ in {1..60}; do
 done
 [ -n "$pane" ] || { echo "claude did not start in $window" >&2; exit 1; }
 
-# Enter is pressed only after the whole message shows in the input
-rex send -s "$session" -b "$pane" "Hermes の巡回で対応が必要なものが見つかった。$saved を読み、その指示に従って、オーナーに報告と提案を示して返事を待て。"
+# Enter is pressed only after the whole message shows in the input. Claude Code
+# drops what arrives while it is still starting, so the message is sent again then.
 shown=''
-for _ in {1..20}; do
-  if rex capture -s "$session" -b "$pane" | grep -q '返事を待て。'; then shown=1; break; fi
-  sleep 0.5
+for _ in 1 2 3; do
+  rex send -s "$session" -b "$pane" "Hermes の巡回で対応が必要なものが見つかった。$saved を読み、その指示に従って、オーナーに報告と提案を示して返事を待て。"
+  for _ in {1..10}; do
+    if rex capture -s "$session" -b "$pane" | grep -q '返事を待て。'; then shown=1; break 2; fi
+    sleep 0.5
+  done
 done
 [ -n "$shown" ] || { echo "the message did not show in $pane" >&2; exit 1; }
 rex send-key -s "$session" -b "$pane" enter
