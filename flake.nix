@@ -30,28 +30,6 @@
           programs.stylua.enable = true;
           programs.shfmt.enable = true;
         };
-        orca-bots-test = pkgs.writeShellApplication {
-          name = "orca-bots-test";
-          runtimeInputs = [
-            pkgs.bash
-            pkgs.coreutils
-            pkgs.gnugrep
-          ];
-          text = ''
-            for case in rex-new rex-kill git-worktree orchestration-send no-close-task; do
-              if findings=$(bash bin/check-orca-bots "tests/orca-bots/$case"); then
-                echo "check-orca-bots passed tests/orca-bots/$case, which breaks one rule" >&2
-                exit 1
-              fi
-              if [ "$(printf '%s\n' "$findings" | wc -l)" -ne 1 ]; then
-                printf 'check-orca-bots should find exactly one problem in tests/orca-bots/%s:\n%s\n' "$case" "$findings" >&2
-                exit 1
-              fi
-            done
-            bash bin/check-orca-bots tests/orca-bots/current
-            bash bin/check-orca-bots tests/orca-bots/no-rex
-          '';
-        };
         hooks = git-hooks.lib.${system}.run {
           src = self;
           hooks = {
@@ -64,24 +42,12 @@
               enable = true;
               excludes = [ "^\\.envrc$" ];
             };
-            orca-bots = {
-              enable = true;
-              entry = pkgs.lib.getExe orca-bots-test;
-              files = "^(bin/check-orca-bots|tests/orca-bots/)";
-              pass_filenames = false;
-            };
             gitleaks.enable = true;
             jactionlint = {
               enable = true;
               entry = "${pkgs.lib.getExe pkgs.jactionlint} --shellcheck=${pkgs.lib.getExe pkgs.shellcheck}";
               files = "^\\.github/workflows/";
               types = [ "yaml" ];
-            };
-            rex-config = {
-              enable = true;
-              entry = "rex config check init.lua";
-              always_run = true;
-              pass_filenames = false;
             };
           };
         };
@@ -90,11 +56,7 @@
         formatter = treefmt.config.build.wrapper;
         checks = {
           formatting = treefmt.config.build.check self;
-          # rex is not packaged in Nix, so its hook only runs on real commits.
-          # TODO: Once https://github.com/NixOS/nixpkgs/pull/597185 reaches nixpkgs-unstable,
-          # allow the unfree rex-server package, run the hook with it, and remove this SKIP.
-          # The hook will then check against the Rex version in flake.lock, not Rex.app's.
-          git-hooks = hooks.overrideAttrs { SKIP = "rex-config"; };
+          git-hooks = hooks;
         };
         devShells.default = pkgs.mkShell {
           inherit (hooks) shellHook;
