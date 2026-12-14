@@ -1,0 +1,68 @@
+#!/bin/bash
+# Opens a worktree tab in Rex for one item that needs the owner, and hands its report to the
+# Claude Code pane there. Prints JSON. Runs again for the same label without opening a second tab.
+# usage: hermes-rex-open --repo OWNER/REPO --label LABEL --report-file FILE [--base REF]
+set -euo pipefail
+export PATH="$HOME/.local/bin:/etc/profiles/per-user/$USER/bin:$HOME/.nix-profile/bin:/usr/bin:/bin"
+
+repo='' label='' report='' base=''
+while [ $# -gt 0 ]; do
+  case $1 in
+  --repo) repo=$2 ;;
+  --label) label=$2 ;;
+  --report-file) report=$2 ;;
+  --base) base=$2 ;;
+  *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+  shift 2
+done
+[ -n "$repo" ] && [ -n "$label" ] && [ -r "$report" ] || { echo "usage: hermes-rex-open --repo OWNER/REPO --label LABEL --report-file FILE [--base REF]" >&2; exit 2; }
+
+ws=$HOME/.config/rex/result/bin/rex-workspaces
+dir=$(ghq root)/github.com/$repo
+[ -d "$dir" ] || ghq get -p "github.com/$repo" >&2
+
+if [ -n "$(jq -r --arg l "$label" '.worktrees[] | select(.label == $l and .tab != null) | .path' <<<"$("$ws" list -C "$dir")")" ]; then
+  jq -n --arg l "$label" '{status: "already_open", label: $l}'
+  exit 0
+fi
+
+# The report lives outside the worktree so that it does not keep the worktree from being reclaimed
+keep=$HOME/.hermes/rex-reports
+mkdir -p "$keep"
+saved=$keep/${label//[^A-Za-z0-9._-]/_}.md
+cp "$report" "$saved"
+
+args=(name="$label" repo="$dir")
+[ -n "$base" ] && args+=(base="$base")
+opened=$(rex "do" workspaces_open "${args[@]}" --json)
+window=$(jq -r .window_id <<<"$opened")
+session=$(rex ls --json | jq -r --arg l "$(jq -r .session <<<"$opened")" '.sessions[] | select(.label == $l) | .session_id')
+
+# The pane whose foreground program is Claude Code, once its input prompt is drawn
+pane=''
+for _ in {1..60}; do
+  for b in $(rex block ls -s "$session" -w "$window" --json | jq -r '.blocks[].block_id'); do
+    rex block call -s "$session" -b "$b" process '{}' 2>/dev/null | jq -e '.foreground.name | test("claude")' >/dev/null || continue
+    if rex capture -s "$session" -b "$b" 2>/dev/null | grep -q '❯'; then pane=$b; break 2; fi
+  done
+  sleep 1
+done
+[ -n "$pane" ] || { echo "claude did not start in $window" >&2; exit 1; }
+
+# Enter is pressed only after the whole message shows in the input
+rex send -s "$session" -b "$pane" "Hermes の巡回で対応が必要なものが見つかった。$saved を読み、その指示に従って、オーナーに報告と提案を示して返事を待て。"
+shown=''
+for _ in {1..20}; do
+  if rex capture -s "$session" -b "$pane" | grep -q '返事を待て。'; then shown=1; break; fi
+  sleep 0.5
+done
+[ -n "$shown" ] || { echo "the message did not show in $pane" >&2; exit 1; }
+rex send-key -s "$session" -b "$pane" enter
+
+osascript -e 'on run argv' \
+  -e 'display notification (item 1 of argv) with title "Hermes: 対応が必要です" subtitle ("Rex の " & item 2 of argv & " を確認してください")' \
+  -e 'end run' "$label" "$repo" >/dev/null 2>&1 || true
+
+jq -n --arg l "$label" --arg w "$window" --arg s "$session" --arg p "$(jq -r .path <<<"$opened")" \
+  '{status: "opened", label: $l, window_id: $w, session_id: $s, worktree: $p}'
