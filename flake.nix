@@ -6,6 +6,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    rex-workspaces = {
+      url = "github:babarot/rex-workspaces";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     treefmt-nix = {
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -18,6 +22,7 @@
       nixpkgs,
       flake-utils,
       git-hooks,
+      rex-workspaces,
       treefmt-nix,
     }:
     flake-utils.lib.eachDefaultSystem (
@@ -53,6 +58,8 @@
         };
       in
       {
+        # init.lua loads the plugin through a result link: nix build .#rex-workspaces -o result
+        packages.rex-workspaces = rex-workspaces.packages.${system}.default;
         formatter = treefmt.config.build.wrapper;
         checks = {
           formatting = treefmt.config.build.check self;

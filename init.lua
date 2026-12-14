@@ -42,3 +42,17 @@ rex.bind("pane_mode/shift+h", "pane.resize", { direction = "left" })
 rex.bind("pane_mode/shift+j", "pane.resize", { direction = "down" })
 rex.bind("pane_mode/shift+k", "pane.resize", { direction = "up" })
 rex.bind("pane_mode/shift+l", "pane.resize", { direction = "right" })
+
+-- Built into ./result by: nix build .#rex-workspaces -o result
+local workspaces_dir = os.getenv("HOME") .. "/.config/rex/result"
+local workspaces_lua = workspaces_dir .. "/share/rex-workspaces/lua/"
+package.path = workspaces_lua .. "?.lua;" .. workspaces_lua .. "?/init.lua;" .. package.path
+local ok, workspaces = pcall(require, "rex-workspaces")
+if ok then
+  workspaces.setup {
+    bin = workspaces_dir .. "/bin/rex-workspaces",
+    repos = "ghq list --full-path",
+  }
+  rex.bind("ctrl+b>ctrl+r", "workspaces_open_repo")
+  rex.bind("ctrl+b>ctrl+n", "workspaces_open")
+end

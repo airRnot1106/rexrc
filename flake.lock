@@ -71,11 +71,32 @@
         "type": "github"
       }
     },
+    "rex-workspaces": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797206279,
+        "narHash": "sha256-klk3O8XGZ7LLjgIJGxYMrANZPL1JLbd44XetFziFv2c=",
+        "owner": "babarot",
+        "repo": "rex-workspaces",
+        "rev": "ba79a860dac7db7cf62ea2ce825bc493e215b1c8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "babarot",
+        "repo": "rex-workspaces",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "flake-utils": "flake-utils",
         "git-hooks": "git-hooks",
         "nixpkgs": "nixpkgs",
+        "rex-workspaces": "rex-workspaces",
         "treefmt-nix": "treefmt-nix"
       }
     },
