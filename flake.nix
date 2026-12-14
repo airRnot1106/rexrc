@@ -7,7 +7,7 @@
     };
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     rex-workspaces = {
-      url = "github:babarot/rex-workspaces";
+      url = "github:airRnot1106/rex-workspaces/workspaces-open-base";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     treefmt-nix = {
