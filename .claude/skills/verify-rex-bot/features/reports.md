@@ -6,7 +6,7 @@ A bot's report shows as cards, badges, number tiles and links when the bot wrote
 
 - `report-cards` draws the components.
 - `report-markdown` draws headings, bold, code, links and lists without their markers.
-- `report-scroll` moves by half a pane and says when there is more.
+- `report-scroll` moves by a quarter of the pane, or by half with the page keys, and says when there is more.
 - `report-hidden` leaves out the instructions a scheduled run started with.
 
 ## How to get to it (user POV)
@@ -21,7 +21,7 @@ Preconditions:
 
 - **Cards.** Run `$C select "Card Bot"`, then `$C wait FIRST-CARD`. The tiles `2 new` and `5 known`, the badge `from the log` and `↗ app #12` show. The screen has no `json-render` and no `{`.
 - **More below.** The last line of `$C screen` says `続きあり`, and `END-OF-REPORT` does not show.
-- **Down.** Run `$C key shift+j` until `END-OF-REPORT` shows, which takes about five times. `続きあり` is gone.
+- **Down.** Run `$C key shift+j` until `END-OF-REPORT` shows, which takes about ten times. `$C key pagedown` moves twice as far. `続きあり` is gone.
 - **Up.** Run `$C key shift+k` as many times. `FIRST-CARD` shows again.
 - **Markdown.** Run `$C select "Text Bot"`, then `$C wait HEADING`. No `##`, `**` or backtick shows. Run `$C proof markdown`: `markdown.html` holds the address of the link, `https://example.com/1`.
 - **Hidden.** `INSTRUCTIONS-NOT-SHOWN` is on no screen, and `$C bot thread hermes:beta` does not have it.

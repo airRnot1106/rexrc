@@ -142,10 +142,11 @@ local function reply(self)
   if text then act(self, "reply", row.bot.id, text) end
 end
 
-local function scroll(self, direction)
+local function scroll(self, pages)
   local view_height = self.cache.thread_height
   if not view_height then return end
-  self.cache.scroll = (self.cache.first or 1) + direction * math.max(1, math.floor(view_height / 2))
+  self.cache.scroll = (self.cache.first or 1)
+    + (pages < 0 and -1 or 1) * math.max(1, math.floor(view_height * math.abs(pages)))
 end
 
 local KEYS = {
@@ -164,13 +165,11 @@ local KEYS = {
   r = reply,
 }
 KEYS.down, KEYS.up = KEYS.j, KEYS.k
-KEYS["shift+j"] = function(self)
-  scroll(self, 1)
+for key, pages in pairs { ["shift+j"] = 1 / 4, ["shift+k"] = -1 / 4, pagedown = 1 / 2, pageup = -1 / 2 } do
+  KEYS[key] = function(self)
+    scroll(self, pages)
+  end
 end
-KEYS["shift+k"] = function(self)
-  scroll(self, -1)
-end
-KEYS.pagedown, KEYS.pageup = KEYS["shift+j"], KEYS["shift+k"]
 
 local function clock(at)
   if not at then return "—" end
