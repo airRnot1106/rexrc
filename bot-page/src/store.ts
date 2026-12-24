@@ -9,6 +9,7 @@ import { alive, type Owner } from "./liveness.ts";
 import { type InboxRequest, type Message, type RequestState, type Target, transitions } from "./types.ts";
 
 const BUSY_TIMEOUT_MS = 5000;
+const SCHEMA_VERSION = 1;
 
 /** States that always reach the pane, however old. */
 export const ACTIVE_STATES: readonly RequestState[] = ["pending", "approved", "executing", "unknown", "failed"];
@@ -132,10 +133,26 @@ export class Store {
     mkdirSync(dir, { recursive: true });
     this.dir = dir;
     this.#db = new DatabaseSync(join(dir, "inbox.db"), { timeout: BUSY_TIMEOUT_MS });
-    this.#db.exec("pragma journal_mode = wal");
     this.#db.exec("pragma synchronous = full");
     this.#db.exec(`pragma busy_timeout = ${BUSY_TIMEOUT_MS}`);
-    this.#db.exec(SCHEMA);
+    // Setting up the schema is a write, and every command would otherwise queue behind it.
+    if (this.#pragma("journal_mode") !== "wal") this.#db.exec("pragma journal_mode = wal");
+    if (this.#pragma("user_version") !== SCHEMA_VERSION) {
+      this.#db.exec("begin immediate");
+      try {
+        this.#db.exec(SCHEMA);
+        this.#db.exec(`pragma user_version = ${SCHEMA_VERSION}`);
+        this.#db.exec("commit");
+      } catch (error) {
+        this.#db.exec("rollback");
+        throw error;
+      }
+    }
+  }
+
+  #pragma(name: string): unknown {
+    const row = this.#db.prepare(`pragma ${name}`).get() as Record<string, unknown>;
+    return row[name];
   }
 
   close(): void {
