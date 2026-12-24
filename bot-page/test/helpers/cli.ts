@@ -17,9 +17,10 @@ export type Run = {
   json: Record<string, unknown>;
 };
 
-export function workspace(): { stateDir: string; openbotDir: string; cleanup: () => void } {
+export function workspace(): { root: string; stateDir: string; openbotDir: string; cleanup: () => void } {
   const root = mkdtempSync(join(tmpdir(), "bot-page-test-"));
   return {
+    root,
     stateDir: join(root, "state"),
     openbotDir: join(root, "openbot"),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
