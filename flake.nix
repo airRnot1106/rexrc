@@ -29,27 +29,25 @@
       system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        # Node runs the TypeScript as it is, so there is nothing to build: the sources are
-        # copied under share and a wrapper points Node at the CLI entry.
-        botPage = pkgs.stdenvNoCC.mkDerivation {
-          pname = "bot-page";
+        rexBot = pkgs.stdenvNoCC.mkDerivation {
+          pname = "rex-bot";
           version = "0.1.0";
-          src = ./bot-page;
+          src = ./rex-bot;
           nativeBuildInputs = [ pkgs.makeWrapper ];
           dontBuild = true;
           dontConfigure = true;
           installPhase = ''
             runHook preInstall
-            mkdir -p "$out/share/bot-page"
-            cp -r src package.json "$out/share/bot-page/"
+            mkdir -p "$out/share/rex-bot"
+            cp -r src package.json "$out/share/rex-bot/"
             if [ -d lua ]; then
-              cp -r lua "$out/share/bot-page/"
+              cp -r lua "$out/share/rex-bot/"
             fi
-            makeWrapper ${pkgs.lib.getExe pkgs.nodejs_24} "$out/bin/bot-page" \
-              --add-flags "$out/share/bot-page/src/cli.ts"
+            makeWrapper ${pkgs.lib.getExe pkgs.nodejs_24} "$out/bin/rex-bot" \
+              --add-flags "$out/share/rex-bot/src/cli.ts"
             runHook postInstall
           '';
-          meta.mainProgram = "bot-page";
+          meta.mainProgram = "rex-bot";
         };
         treefmt = treefmt-nix.lib.evalModule pkgs {
           projectRootFile = "flake.nix";
@@ -82,13 +80,13 @@
       {
         # init.lua loads the plugin through a result link: nix build .#rex-workspaces -o result
         packages.rex-workspaces = rex-workspaces.packages.${system}.default;
-        packages.bot-page = botPage;
+        packages.rex-bot = rexBot;
         formatter = treefmt.config.build.wrapper;
         checks = {
           formatting = treefmt.config.build.check self;
           git-hooks = hooks;
-          bot-page =
-            pkgs.runCommand "bot-page-tests"
+          rex-bot =
+            pkgs.runCommand "rex-bot-tests"
               {
                 nativeBuildInputs = [
                   pkgs.nodejs_24
@@ -97,12 +95,13 @@
                 ];
               }
               ''
-                cp -r ${./bot-page} bot-page
-                chmod -R u+w bot-page
-                cd bot-page
+                cp -r ${./rex-bot} rex-bot
+                chmod -R u+w rex-bot
+                cd rex-bot
                 export HOME="$TMPDIR"
                 node --test
                 luajit test/markdown.test.lua
+                luajit test/ui.test.lua
                 touch "$out"
               '';
         };
