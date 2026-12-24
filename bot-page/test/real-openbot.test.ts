@@ -9,7 +9,7 @@ import type { Snapshot } from "../src/types.ts";
 import { expectOk, runCli, workspace } from "./helpers/cli.ts";
 import { REAL_DB, skipWithoutRealDb } from "./helpers/real-db.ts";
 
-const CHAT_TYPES = "('', 'agentMessage', 'commentary', 'question_prompt', 'routine', 'agent-exchange')";
+const CHAT_TYPES = "('', 'agentMessage', 'question_prompt', 'agent-exchange')";
 
 const READ_MARK = `(select k.created_at from projection_thread_reads rd
      join projection_thread_messages k on k.thread_id = rd.thread_id and k.message_id = rd.through_message_id

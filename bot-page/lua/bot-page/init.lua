@@ -3,7 +3,9 @@
 local view = require("bot-page.view")
 
 local BIN = os.getenv("BOT_PAGE_BIN") or os.getenv("HOME") .. "/.config/rex/result-bot-page/bin/bot-page"
-local POLL_SECONDS = 2
+local POLL_SECONDS = 1
+-- Times pass without a file changing, such as when a run becomes overdue
+local REREAD_SECONDS = 30
 local STALE_SECONDS = 15
 -- A card that has just appeared takes no decision, as the key was meant for what was there before
 local GUARD_SECONDS = 0.8
@@ -51,10 +53,7 @@ local function load_thread(self)
   if not row then return end
   local id = row.bot.id
   local thread = cli("thread", id)
-  if thread and self.state.bot == id then
-    self.cache.thread = thread
-    if row.bot.unread > 0 and not row.request then cli("seen", id) end
-  end
+  if thread and self.state.bot == id then self.cache.thread = thread end
 end
 
 local function refresh(self)
@@ -71,6 +70,28 @@ local function refresh(self)
   local busy = self.cache.typing or (row and row.request and view.WAITING[row.request.state])
   show(self, #arrived > 0 and not busy and arrived[1].botId or row and row.bot.id)
   load_thread(self)
+end
+
+-- The modification times of what a snapshot is made from. Reading them costs about 1 ms, a snapshot 90.
+local function stamps(snapshot)
+  local r = rex.exec(
+    { "sh", "-c", [[stat -c %.Y "$@" 2>/dev/null || stat -f %Fm "$@" 2>/dev/null]], "sh", unpack(snapshot.watch) },
+    { timeout = 5 }
+  )
+  return r and r.stdout
+end
+
+local function poll(self)
+  if self.cache.loading then return end
+  local snapshot = self.cache.snapshot
+  local seen = snapshot and stamps(snapshot)
+  if seen and seen == self.cache.stamps and now() - self.cache.read < REREAD_SECONDS and not self.cache.error then
+    self.cache.loaded = now()
+    return
+  end
+  -- Taken before the read, so a change during it is read again next time
+  self.cache.stamps, self.cache.read = seen, now()
+  refresh(self)
 end
 
 local function act(self, ...)
@@ -289,7 +310,7 @@ rex.block_type {
       cli("work")
       refresh(s)
     end)
-    self:every(POLL_SECONDS, refresh)
+    self:every(POLL_SECONDS, poll)
     self:every(0.12, function(s)
       for _, row in ipairs(s.cache.rows or {}) do
         if row.bot.activity == "working" or row.request and row.request.state ~= "pending" then
@@ -304,6 +325,9 @@ rex.block_type {
     local run = KEYS[ev.key]
     if not run then return end
     self.cache.notice = nil
+    -- Only a key shows that someone is looking. An open pane alone marks nothing as read
+    local row = current(self)
+    if row and row.bot.unread > 0 and not row.request and self.cache.thread then cli("seen", row.bot.id) end
     run(self)
   end,
 

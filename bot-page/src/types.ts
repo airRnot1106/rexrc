@@ -56,7 +56,13 @@ export type Bot = {
 
 export type Source = { id: string; ok: boolean; error: string | null };
 
-export type Snapshot = { generatedAt: string; sources: Source[]; bots: Bot[]; requests: InboxRequest[] };
+export type Snapshot = {
+  generatedAt: string;
+  watch: string[]; // files whose modification time moves when a new snapshot may differ
+  sources: Source[];
+  bots: Bot[];
+  requests: InboxRequest[];
+};
 
 export type Message = { id: string; author: "owner" | "bot" | "system"; text: string; at: string; delivery: "sent" | "queued" };
 export type Thread = { botId: string; messages: Message[] };

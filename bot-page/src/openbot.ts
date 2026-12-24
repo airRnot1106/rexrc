@@ -6,8 +6,9 @@ import type { Bot, BotSource, Message } from "./types.ts";
 
 const OVERDUE_MS = 5 * 60 * 1000;
 
-/** Item types OpenBot shows as chat. Everything else is bookkeeping the pane has no use for. */
-const CHAT_ITEM_TYPES = ["", "agentMessage", "commentary", "question_prompt", "routine", "agent-exchange"];
+/** Item types OpenBot shows as chat. Left out are bookkeeping, progress notes
+ * and the instructions a routine starts with, which would push the reports off the screen. */
+const CHAT_ITEM_TYPES = ["", "agentMessage", "question_prompt", "agent-exchange"];
 
 const BOT_AUTHORS = ["assistant", "agent"];
 

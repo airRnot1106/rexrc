@@ -29,7 +29,7 @@ const CHATTY: FixtureBot = {
     { id: "m1", author: "user", itemType: null, text: "hello", at: "2026-12-24T01:00:00.000Z" },
     { id: "m2", author: "assistant", itemType: "agentMessage", text: "first answer", at: "2026-12-24T02:00:00.000Z" },
     { id: "m3", author: "system", itemType: "memory-changes", text: "remembered a thing", at: "2026-12-24T03:00:00.000Z" },
-    { id: "m4", author: "assistant", itemType: "commentary", text: "", at: "2026-12-24T04:00:00.000Z" },
+    { id: "m4", author: "assistant", itemType: "agentMessage", text: "", at: "2026-12-24T04:00:00.000Z" },
     { id: "m5", author: "assistant", itemType: "agentMessage", text: "second answer", at: "2026-12-24T05:00:00.000Z" },
     { id: "m6", author: "system", itemType: "routine-run-event:succeeded:r:1", text: "run succeeded", at: "2026-12-24T05:30:00.000Z" },
   ],

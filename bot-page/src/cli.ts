@@ -55,7 +55,9 @@ function snapshot(store: Store, now: Date): Snapshot {
   } finally {
     source?.close();
   }
-  return { generatedAt: now.toISOString(), sources, bots, requests: store.forSnapshot() };
+  // The store's own WAL is left out: reading makes and removes it, and what it held then moves inbox.db
+  const watch = [openbotPath(), `${openbotPath()}-wal`, join(stateDir(), "inbox.db")];
+  return { generatedAt: now.toISOString(), watch, sources, bots, requests: store.forSnapshot() };
 }
 
 function thread(store: Store, botId: string): Thread {
