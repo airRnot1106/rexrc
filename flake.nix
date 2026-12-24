@@ -93,6 +93,7 @@
                 nativeBuildInputs = [
                   pkgs.nodejs_24
                   pkgs.sqlite
+                  pkgs.luajit
                 ];
               }
               ''
@@ -101,6 +102,7 @@
                 cd bot-page
                 export HOME="$TMPDIR"
                 node --test
+                luajit test/markdown.test.lua
                 touch "$out"
               '';
         };

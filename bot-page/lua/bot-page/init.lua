@@ -1,6 +1,7 @@
 -- The Rex block: every bot in one pane, with its conversation or what it asks the owner.
 -- Loaded as a block plugin: rex.plugin{ name = "bot-page", module = "bot-page" }
 local view = require("bot-page.view")
+local markdown = require("bot-page.markdown")
 
 local BIN = os.getenv("BOT_PAGE_BIN") or os.getenv("HOME") .. "/.config/rex/result-bot-page/bin/bot-page"
 local POLL_SECONDS = 1
@@ -247,24 +248,47 @@ local function draw_card(self, request, frame)
   end
 end
 
--- The end of the conversation, as many whole lines as fit.
-local function draw_thread(self, frame)
-  local thread, lines = self.cache.thread, {}
+local function styled(p)
+  return style {
+    bold = p.bold,
+    dim = p.dim,
+    underline = p.link and true or nil,
+    fg = p.link and "cyan" or p.code and "magenta" or nil,
+    link = p.link,
+  }(p.text)
+end
+
+-- The lines of a conversation. Kept until it is read again or the width changes, as a frame is drawn often.
+local function thread_lines(self, width)
+  local thread, kept = self.cache.thread, self.cache.lines
+  if kept and kept.thread == thread and kept.width == width then return kept end
+  kept = { thread = thread, width = width }
   for _, m in ipairs(thread and thread.messages or {}) do
     local who = m.author == "owner" and "あなた" or m.author == "bot" and "bot" or "system"
-    lines[#lines + 1] = { bold(who), " " .. clock(m.at) .. (m.delivery == "queued" and "  未送信" or "") }
-    for _, l in ipairs(rex.text.wrap(m.text, frame.width)) do
-      lines[#lines + 1] = { l }
+    local note = " " .. clock(m.at) .. (m.delivery == "queued" and "  未送信" or "")
+    kept[#kept + 1] = { { text = who, bold = true }, { text = note, dim = true } }
+    for _, l in ipairs(markdown.lines(m.text, width, rex.text.width)) do
+      kept[#kept + 1] = l
     end
-    lines[#lines + 1] = {}
+    kept[#kept + 1] = {}
   end
+  self.cache.lines = kept
+  return kept
+end
+
+-- The end of the conversation, as many whole lines as fit.
+local function draw_thread(self, frame)
+  local lines = thread_lines(self, frame.width)
   if #lines == 0 then
-    return frame:print(1, 1, dim(thread and "会話はまだありません" or "読み込み中…"))
+    return frame:print(1, 1, dim(self.cache.thread and "会話はまだありません" or "読み込み中…"))
   end
   local first = math.max(1, #lines - frame.height)
   for y = 0, math.min(frame.height, #lines) - 1 do
-    local l = lines[first + y]
-    if l and l[1] then frame:print(1, y + 1, l[1], l[2] and dim(l[2]) or "") end
+    local spans = {}
+    for i, p in ipairs(lines[first + y] or {}) do
+      spans[i] = styled(p)
+    end
+    if #spans > 0 then frame:print(1, y + 1, unpack(spans)) end
   end
 end
 
