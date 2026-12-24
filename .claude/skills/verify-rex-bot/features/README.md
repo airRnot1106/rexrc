@@ -28,3 +28,4 @@ The maintained list of what a user can do in the Bots pane, and how to prove eac
 - [Reports](./reports.md): cards, Markdown, scrolling.
 - [Replies](./replies.md): sending, waiting, answers, failures.
 - [Approvals](./approvals.md): approve, reject, a moved target, questions.
+- [Activity](./activity.md): what the bots report to Rex's activity view.

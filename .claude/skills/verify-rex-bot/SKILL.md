@@ -5,7 +5,7 @@ description: Drives rex-bot, the Bots pane of Rex, in a throwaway Rex with made-
 
 # Verify rex-bot
 
-rex-bot is a block in the Rex terminal app: a list of bots on the left, the open bot's conversation or approval card on the right, driven with keys. `rex-bot/src/cli.ts` reads the bots from Hermes and keeps approvals and replies. `init.lua` opens the pane in a session of its own.
+rex-bot is a block in the Rex terminal app: a list of bots on the left, the open bot's conversation or approval card on the right, driven with keys. `rex-bot/src/cli.ts` reads the bots from Hermes and keeps approvals and replies. `init.lua` opens the pane in a session of its own, with a one-line terminal under it that reports the bots to Rex's activity view.
 
 `nix flake check` covers the parts. This skill covers what a user sees and presses.
 

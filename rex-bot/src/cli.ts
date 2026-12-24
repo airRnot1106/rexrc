@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { CLEAR_ALL, type Report, reports, sequences } from "./activity.ts";
 import { MergeExecutor } from "./merge-executor.ts";
 import { FakeExecutor } from "./fake-executor.ts";
 import { HermesSource, hermesHome, isHermes } from "./hermes.ts";
@@ -15,6 +17,10 @@ import { type Executor, type InboxRequest, type Message, type RequestState, type
 import { work } from "./work.ts";
 
 const THREAD_LIMIT = 50;
+const POLL_MS = 1000;
+const REREAD_MS = 30000;
+const STATUS_LINE = "ボットの状態を Rex のアクティビティに送っています";
+const TROUBLE_CHARS = 40;
 
 const USAGE = [
   "rex-bot snapshot",
@@ -27,6 +33,7 @@ const USAGE = [
   "rex-bot work",
   "rex-bot add FILE|-",
   "rex-bot offer BOT FILE|-",
+  "rex-bot activity",
 ].join("\n");
 
 function stateDir(): string {
@@ -192,6 +199,105 @@ function readInput(path: string): string {
   return path === "-" ? readFileSync(0, "utf8") : readFileSync(path, "utf8");
 }
 
+function stamps(watch: readonly string[]): string {
+  return watch.map((path) => String(statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? "")).join(":");
+}
+
+// Another writer waits for the store, so the loop holds it only while it reads
+function take(now: Date): Snapshot {
+  const store = new Store(stateDir());
+  try {
+    return snapshot(store, now);
+  } finally {
+    store.close();
+  }
+}
+
+// The pane holds one row, so a long message is cut instead of wrapped
+function short(text: string): string {
+  return text.length > TROUBLE_CHARS ? `${text.slice(0, TROUBLE_CHARS)}…` : text;
+}
+
+function sourceError(taken: Snapshot): string | null {
+  const broken = taken.sources.find((source) => !source.ok);
+  return broken === undefined ? null : `${broken.id}: ${broken.error ?? "読めません"}`;
+}
+
+function focusInbox(): void {
+  const rex = join(process.env["REX_BIN_DIR"] ?? "", "rex");
+  const listed = spawnSync(rex, ["block", "ls", "--json"], { encoding: "utf8" });
+  if (listed.status !== 0) return;
+  const { blocks } = JSON.parse(listed.stdout) as { blocks?: { block_id: string; flavor: string }[] };
+  const inbox = (blocks ?? []).find((block) => block.flavor === "dev.rex-bot.inbox");
+  if (inbox !== undefined) spawnSync(rex, ["block", "focus", inbox.block_id]);
+}
+
+function quit(): never {
+  process.stdout.write(`${CLEAR_ALL}\u001b[?1004l\u001b[?25h\n`);
+  if (process.stdin.isTTY) process.stdin.setRawMode(false);
+  process.exit(0);
+}
+
+function listen(): void {
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, quit);
+  const input = process.stdin;
+  if (!input.isTTY) return;
+  input.setRawMode(true);
+  input.setEncoding("utf8");
+  input.resume();
+  input.on("data", (data: string) => {
+    // Raw mode hands ctrl+C over as a byte instead of a signal
+    if (data.includes("\u0003")) quit();
+    if (data.includes("\u001b[I")) {
+      try {
+        focusInbox();
+      } catch {
+      }
+    }
+  });
+}
+
+async function activity(): Promise<never> {
+  process.stdout.write(`\u001b[?25l\u001b[?1004h${CLEAR_ALL}`);
+  listen();
+  let live: Report[] = [];
+  let watch: readonly string[] = [];
+  let stamp = "";
+  let read = 0;
+  let failure: string | null = null;
+  let trouble: string | null = null;
+  let line = "";
+  for (;;) {
+    const fresh = stamps(watch);
+    if (watch.length === 0 || failure !== null || fresh !== stamp || Date.now() - read >= REREAD_MS) {
+      read = Date.now();
+      stamp = fresh;
+      try {
+        const taken = take(new Date());
+        watch = taken.watch;
+        failure = null;
+        trouble = sourceError(taken);
+        // A bot whose source cannot be read is not a bot that waits for nothing, so its record stays
+        if (trouble === null) {
+          const next = reports(taken);
+          const sent = sequences(live, next);
+          if (sent.length > 0) process.stdout.write(sent.join(""));
+          live = next;
+        }
+      } catch (error) {
+        failure = reason(error);
+        trouble = failure;
+      }
+      const text = trouble === null ? `\u001b[2m${STATUS_LINE}` : `\u001b[31m取得できません ${short(trouble)}`;
+      if (text !== line) {
+        process.stdout.write(`\r\u001b[2K${text}\u001b[0m`);
+        line = text;
+      }
+    }
+    await sleep(POLL_MS);
+  }
+}
+
 async function run(argv: string[]): Promise<unknown> {
   const [command, ...rest] = argv;
   const now = new Date();
@@ -246,8 +352,10 @@ async function run(argv: string[]): Promise<unknown> {
   }
 }
 
+const argv = process.argv.slice(2);
 try {
-  process.stdout.write(`${JSON.stringify(await run(process.argv.slice(2)))}\n`);
+  if (argv[0] === "activity") await activity();
+  else process.stdout.write(`${JSON.stringify(await run(argv))}\n`);
 } catch (error) {
   process.stdout.write(`${JSON.stringify({ error: reason(error) })}\n`);
   process.exitCode = 1;

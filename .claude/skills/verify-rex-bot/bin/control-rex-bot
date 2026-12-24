@@ -16,6 +16,7 @@ usage: control-rex-bot COMMAND
   moved ID              move the target of a card to another commit
   close-pane            close the Bots pane, so that open-bots has to make one
   open-bots             do what ctrl+b ctrl+a is bound to, and print what the app is told to show
+  activity              print the status the activity terminal reports to Rex, as JSON
   proof NAME            save the pane, the store and the journal under the evidence folder
   bot ARGS...           run the rex-bot command against this instance
   rex ARGS...           run the rex command against this instance
@@ -29,6 +30,7 @@ here=$repo/.claude/skills/verify-rex-bot/bin
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/rex-bot-verify
 current=$cache/current
 flavor=dev.rex-bot.inbox
+activity_label="Bots activity"
 
 fail() {
 	echo "control-rex-bot: $*" >&2
@@ -168,14 +170,26 @@ open_bots() {
 	r send-key -b "$(pane)" x
 }
 
+activity() {
+	local session block
+	for session in $(r ls --json | jq -r '.sessions[].session_id'); do
+		block=$(r block ls -s "$session" --json | jq -r --arg label "$activity_label" '[.blocks[] | select(.label == $label)][0].block_id // empty')
+		[ -n "$block" ] || continue
+		r block call -s "$session" -b "$block" program_status
+		return
+	done
+	fail "no activity terminal. Run: control-rex-bot open-bots"
+}
+
 proof() {
-	local to=$evidence/$1
+	local to=$evidence/$1 records
 	screen >"$to.txt"
 	{
 		echo '<!doctype html><meta charset="utf-8"><style>body{background:#232136;color:#e0def4;font-size:16px;line-height:20px;--vt-palette-1:#eb6f92;--vt-palette-2:#3e8fb0;--vt-palette-3:#f6c177}a{color:inherit}body>div{font-family:"HackGen Console NF",Menlo,monospace!important}</style>'
 		r capture -b "$(pane)" --format html
 	} >"$to.html"
 	b snapshot | jq . >"$to.snapshot.json"
+	if records=$( (activity) 2>/dev/null ); then printf '%s\n' "$records" >"$to.activity.json"; fi
 	r ls >"$to.sessions.txt"
 	cp "$world/home/.local/state/rex-bot/fake/journal.log" "$to.journal.log" 2>/dev/null || true
 	local chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -212,6 +226,7 @@ gone) load && { until_true "${2:-15}" hides "$1" || { screen; fail "the pane sti
 offer) load && offer "$@" ;;
 moved) load && moved "$1" ;;
 open-bots) load && open_bots ;;
+activity) load && activity ;;
 proof) load && proof "$1" ;;
 bot) load && b "$@" ;;
 rex) load && r "$@" ;;
