@@ -11,6 +11,7 @@ import { CLI, type Run, expectOk, runCli, workspace } from "./cli.ts";
 import { type FixtureBot, writeOpenBotDb } from "./openbot-fixture.ts";
 
 export type Harness = {
+  root: string;
   stateDir: string;
   dbPath: string;
   env: Record<string, string>;
@@ -29,6 +30,7 @@ export function harness(bots: FixtureBot[] = []): Harness {
   const raw = (args: string[], extraEnv: Record<string, string> = {}, cli = CLI) =>
     runCli(args, { ...env, ...extraEnv }, cli);
   return {
+    root: space.root,
     stateDir: space.stateDir,
     dbPath,
     env,
