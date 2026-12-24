@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+# Runs rex-bot in a throwaway Rex with made-up bots, and drives it with keys.
+usage() {
+	cat <<'U'
+usage: control-rex-bot COMMAND
+
+  start                 build, start a throwaway Rex and a fake Hermes, open the pane
+  doctor                is the running instance worth driving? exits 1 when not
+  key KEY...            press keys in the Bots pane, such as j, shift+j, y, enter
+  select NAME           press j until the bot called NAME is open on the right
+  type TEXT             type text where the cursor is, such as in a reply
+  screen                print the pane
+  wait TEXT [SECONDS]   wait until the pane shows TEXT (15 s), else exit 1
+  gone TEXT [SECONDS]   wait until the pane no longer shows TEXT
+  offer ID [BOT]        put an approval card in a bot's name (hermes:beta)
+  moved ID              move the target of a card to another commit
+  close-pane            close the Bots pane, so that open-bots has to make one
+  open-bots             do what ctrl+b ctrl+a is bound to, and print what the app is told to show
+  proof NAME            save the pane, the store and the journal under the evidence folder
+  bot ARGS...           run the rex-bot command against this instance
+  rex ARGS...           run the rex command against this instance
+  e2e                   run rex-bot/e2e/pane.sh against this instance
+  stop                  stop what start started and delete it, but keep the evidence
+U
+}
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
+here=$repo/.claude/skills/verify-rex-bot/bin
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/rex-bot-verify
+current=$cache/current
+flavor=dev.rex-bot.inbox
+
+fail() {
+	echo "control-rex-bot: $*" >&2
+	exit 1
+}
+load() {
+	[ -r "$current" ] || fail "nothing is running. Run: control-rex-bot start"
+	# shellcheck source=/dev/null
+	. "$current"
+}
+save() { printf 'world=%q\nevidence=%q\nstore_path=%q\nrex_bin=%q\n' "$world" "$evidence" "$store_path" "$rex_bin" >"$current"; }
+
+# Every process of the instance gets this environment and nothing of the caller's Rex
+become() {
+	exec env -u REX_BLOCK -u REX_SESSION -u REX_CLIENT -u REX_BIN_DIR -u XDG_CONFIG_HOME -u XDG_STATE_HOME \
+		-u REX_BOT_BIN -u REX_BOT_STATE_DIR -u REX_BOT_HERMES_HOME -u REX_BOT_MERGE_TOOL -u OPENBOT_DB \
+		HOME="$world/home" REX_SERVER="unix://$world/rex.sock" REX_CONFIG="$repo/init.lua" \
+		REX_BOT_EXECUTOR=fake REX_BOT_HERMES_API="http://127.0.0.1:$(cat "$world/port" 2>/dev/null || echo 9)" "$@"
+}
+inside() { (become "$@"); }
+r() { inside "$rex_bin" --autostart=false "$@"; }
+b() { inside "$store_path/bin/rex-bot" "$@"; }
+pane() { cat "$world/pane"; }
+screen() { r capture -b "$(pane)"; }
+alive() { [ -r "$world/$1.pid" ] && kill -0 "$(cat "$world/$1.pid")" 2>/dev/null; }
+until_true() {
+	local tries=$(($1 * 4))
+	shift
+	while [ "$tries" -gt 0 ]; do
+		"$@" && return
+		tries=$((tries - 1))
+		sleep 0.25
+	done
+	return 1
+}
+shows() { screen 2>/dev/null | grep -qF -- "$1"; }
+hides() { ! shows "$1"; }
+
+open_pane() {
+	r block new -s work "$flavor" >"$world/pane"
+	# Rex draws a pane that no client shows only after its first key
+	r send-key -b "$(pane)" x
+}
+
+start() {
+	if [ -r "$current" ]; then
+		load
+		alive server && fail "already running, evidence in $evidence. Run: control-rex-bot stop"
+		stop >/dev/null
+	fi
+	mkdir -p "$cache"
+	rex_bin=$(command -v rex) || fail "rex is not on PATH"
+	store_path=$(nix build "$repo#rex-bot" --no-link --print-out-paths) || fail "rex-bot does not build"
+	# Unix socket paths are limited to about 100 bytes, which the usual temp folder of macOS nearly fills
+	world=$(mktemp -d /tmp/rex-bot-verify.XXXXXX)
+	evidence=$cache/$(date +%Y%m%d-%H%M%S)
+	mkdir -p "$evidence" "$world/home/.config/rex" "$world/home/.hermes"
+	ln -s "$store_path" "$world/home/.config/rex/result-rex-bot"
+	save
+	local node
+	node=$(grep -o '/nix/store/[^" ]*/bin/node' "$store_path/bin/rex-bot" | head -1)
+	become nohup "$node" "$here/fake-hermes.mjs" "$world/home/.hermes" "$world/port" >"$world/hermes.log" 2>&1 &
+	echo $! >"$world/hermes.pid"
+	until_true 10 test -s "$world/port" || fail "the fake Hermes did not start: $(cat "$world/hermes.log")"
+	become nohup "$rex_bin" server run --restore=false --listen "unix://$world/rex.sock" \
+		--state-dir "$world/state" >"$world/server.log" 2>&1 &
+	echo $! >"$world/server.pid"
+	until_true 20 plugin_runs || fail "Rex did not load rex-bot: $(tail -5 "$world/server.log")"
+	r new work -- sh -c 'sleep 100000' >/dev/null
+	open_pane
+	until_true 20 shows "Card Bot" || fail "the pane shows no bots"
+	doctor
+	echo "evidence: $evidence"
+}
+
+plugin_runs() { r server status 2>/dev/null | grep -q '^plugin: rex-bot: running'; }
+
+doctor() {
+	local bad=0
+	report() {
+		if [ "$1" = 0 ]; then echo "ok    $2"; else
+			echo "FAIL  $2"
+			bad=1
+		fi
+	}
+	try() {
+		local name=$1 status=0
+		shift
+		"$@" >/dev/null 2>&1 || status=1
+		report "$status" "$name"
+	}
+	own_server() { [ "$(r server status | sed -n 's/^pid: //p')" = "$(cat "$world/server.pid")" ]; }
+	fresh() { [ "$(nix eval --raw "$repo#rex-bot.outPath" 2>/dev/null)" = "$store_path" ]; }
+	three_bots() { [ "$(b snapshot | jq -c '[.sources, [.bots[].id]]')" = '[[{"id":"hermes","ok":true,"error":null}],["hermes:alpha","hermes:beta","hermes:gamma"]]' ]; }
+	try "the Rex server is the one we started" own_server
+	try "the fake Hermes runs" alive hermes
+	try "the plugin runs" plugin_runs
+	try "the instance runs the current source (else stop and start)" fresh
+	try "only the made-up bots are there" three_bots
+	try "the pane shows them" shows "Card Bot"
+	return "$bad"
+}
+
+offer() {
+	jq -n --arg id "$1" --arg bot "${2:-hermes:beta}" '{id: $id, botId: $bot, kind: "review", action: "merge", title: ("Merge " + $id + "?"),
+    fields: [{label: "change", value: "example 1 to 2"}],
+    target: {kind: "pull_request", repo: "example/app", number: ($id | explode | add), revision: "1111111aaaaaaa"}}' | b add -
+}
+moved() {
+	local number targets=$world/home/.local/state/rex-bot/fake/targets
+	number=$(b snapshot | jq -er --arg id "$1" '.requests[] | select(.id == $id) | .target.number') || fail "no card $1"
+	mkdir -p "$targets"
+	echo '{"state":"open","revision":"2222222bbbbbbb"}' >"$targets/example_app#$number.json"
+}
+
+# The list puts bots with news first, so the same number of keys does not reach the same bot twice
+select_bot() {
+	local opened
+	for _ in 1 2 3 4; do
+		opened=$(screen | sed -n 3p)
+		[[ $opened =~ \ {2,}"$1"\ *$ ]] && return
+		r send-key -b "$(pane)" j
+		sleep 1
+	done
+	fail "no bot called $1"
+}
+
+# Only the Rex app joins two keys into one binding, so this looks the binding up and performs it
+open_bots() {
+	local action told
+	action=$(r api call client.keymap '{}' | jq -er '[.. | objects | select(.keys? == ["ctrl+b", "ctrl+a"]) | .action][0]') ||
+		fail "nothing is bound to ctrl+b ctrl+a"
+	told=$(r api call client.action "$(jq -n --arg action "$action" '{action: $action}')")
+	jq -c . <<<"$told"
+	r block ls -s "$(jq -r '.client_actions[0].args.session_id' <<<"$told")" --json |
+		jq -r --arg flavor "$flavor" '[.blocks[] | select(.flavor == $flavor)][0].block_id' >"$world/pane"
+	r send-key -b "$(pane)" x
+}
+
+proof() {
+	local to=$evidence/$1
+	screen >"$to.txt"
+	{
+		echo '<!doctype html><meta charset="utf-8"><style>body{background:#232136;color:#e0def4;font-size:16px;line-height:20px;--vt-palette-1:#eb6f92;--vt-palette-2:#3e8fb0;--vt-palette-3:#f6c177}a{color:inherit}body>div{font-family:"HackGen Console NF",Menlo,monospace!important}</style>'
+		r capture -b "$(pane)" --format html
+	} >"$to.html"
+	b snapshot | jq . >"$to.snapshot.json"
+	r ls >"$to.sessions.txt"
+	cp "$world/home/.local/state/rex-bot/fake/journal.log" "$to.journal.log" 2>/dev/null || true
+	local chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+	if [ -x "$chrome" ]; then
+		"$chrome" --headless=new --disable-gpu --hide-scrollbars --user-data-dir="$world/chrome" --window-size=900,560 \
+			--screenshot="$to.png" "file://$to.html" >/dev/null 2>&1 || true
+	fi
+	command ls "$evidence" | grep -F "$1." | sed "s|^|$evidence/|"
+}
+
+stop() {
+	local name
+	for name in server hermes; do
+		alive "$name" && kill "$(cat "$world/$name.pid")"
+		until_true 10 eval "! alive $name" || fail "$name (pid $(cat "$world/$name.pid")) does not stop"
+	done
+	case $world in /tmp/rex-bot-verify.*) rm -rf "$world" ;; esac
+	rm -f "$current"
+	echo "stopped. evidence: $evidence"
+}
+
+command=${1:-}
+[ $# -gt 0 ] && shift
+case $command in
+start) start ;;
+doctor) load && doctor ;;
+key) load && for k in "$@"; do r send-key -b "$(pane)" "$k"; done ;;
+select) load && select_bot "$1" ;;
+close-pane) load && r block close "$(pane)" ;;
+type) load && r send -b "$(pane)" "$1" ;;
+screen) load && screen ;;
+wait) load && { until_true "${2:-15}" shows "$1" || { screen; fail "the pane does not show: $1"; }; } ;;
+gone) load && { until_true "${2:-15}" hides "$1" || { screen; fail "the pane still shows: $1"; }; } ;;
+offer) load && offer "$@" ;;
+moved) load && moved "$1" ;;
+open-bots) load && open_bots ;;
+proof) load && proof "$1" ;;
+bot) load && b "$@" ;;
+rex) load && r "$@" ;;
+e2e)
+	load
+	printf '#!/bin/sh\nexec "%s" rex "$@"\n' "$here/control-rex-bot" >"$world/rex"
+	chmod +x "$world/rex"
+	printf '#!/bin/sh\nexec "%s" bot "$@"\n' "$here/control-rex-bot" >"$world/bot"
+	chmod +x "$world/bot"
+	REX=$world/rex REX_BOT_BIN=$world/bot REX_BOT_STATE_DIR=$world/home/.local/state/rex-bot REX_BOT_EXECUTOR=fake \
+		bash "$repo/rex-bot/e2e/pane.sh" | tee "$evidence/e2e.txt"
+	;;
+stop) load && stop ;;
+*)
+	usage
+	[ "$command" = help ] || exit 2
+	;;
+esac
