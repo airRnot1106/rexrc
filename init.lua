@@ -56,3 +56,35 @@ if ok then
   rex.bind("ctrl+b>ctrl+r", "workspaces_open_repo")
   rex.bind("ctrl+b>ctrl+n", "workspaces_open")
 end
+
+-- Every bot in one tab. Needs block plugins, so Rex 1.1. Built into ./result-bot-page by:
+-- nix build .#bot-page -o result-bot-page
+if rex.plugin then
+  local bot_page_lua = os.getenv("HOME") .. "/.config/rex/result-bot-page/share/bot-page/lua/"
+  package.path = bot_page_lua .. "?.lua;" .. bot_page_lua .. "?/init.lua;" .. package.path
+  rex.plugin { name = "bot-page", module = "bot-page" }
+  rex.action {
+    name = "bots_open",
+    title = "Bots: Open",
+    run = function(ctx)
+      local view = rex.session.view { session_id = ctx.session_id }
+      for _, window in ipairs(view and view.windows or {}) do
+        for _, layer in ipairs(window.layers) do
+          for _, block in ipairs(layer.blocks) do
+            if block.flavor == "dev.bot-page.inbox" then
+              rex.session.focus_block { session_id = ctx.session_id, block_id = block.block_id }
+              return
+            end
+          end
+        end
+      end
+      local _, err = rex.session.new_window {
+        session_id = ctx.session_id,
+        window_label = "Bots",
+        layout = rex.layout.block { flavor = "dev.bot-page.inbox" },
+      }
+      if err then error("can't open the bots: " .. tostring(err), 0) end
+    end,
+  }
+  rex.bind("ctrl+b>ctrl+a", "bots_open")
+end
