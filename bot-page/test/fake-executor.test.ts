@@ -20,7 +20,7 @@ describe("the fake executor", () => {
   it("closes the target and journals one effect", () => {
     const fake = executor();
     fake.writeTarget(TARGET, { state: "open", revision: "rev-one" });
-    assert.deepEqual(fake.run("r1", "merge", TARGET), { result: "done", note: null });
+    assert.deepEqual(fake.run("r1", "merge", TARGET), { result: "done", note: "試験用の実行先のため、実際には何も変更していません" });
     assert.deepEqual(fake.probe(TARGET), { state: "done", revision: "rev-one" });
     assert.equal(fake.effects("r1").length, 1);
     assert.deepEqual(fake.journal().map((e) => e.phase), ["call", "effect"]);

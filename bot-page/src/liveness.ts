@@ -26,7 +26,11 @@ export function startTime(pid: number): string | null {
     }
   }
   try {
-    const out = execFileSync(PS, ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8" });
+    const out = execFileSync(PS, ["-o", "lstart=", "-p", String(pid)], {
+      encoding: "utf8",
+      // lstart is written in the reader's locale and time zone, and the two readers may differ in both
+      env: { LC_ALL: "C", TZ: "UTC" },
+    });
     const start = out.trim();
     return start === "" ? null : start;
   } catch {
@@ -58,5 +62,6 @@ export function self(): Owner {
 export function alive(owner: Owner): boolean {
   if (owner.host !== hostname()) return true; // another machine, so we cannot tell: leave it alone
   if (SELF_START === null || owner.start === UNKNOWN_START) return running(owner.pid);
-  return startTime(owner.pid) === owner.start;
+  const start = startTime(owner.pid);
+  return start === null ? running(owner.pid) : start === owner.start;
 }

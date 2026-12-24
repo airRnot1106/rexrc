@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { FakeExecutor } from "./fake-executor.ts";
 import { OpenBotSource } from "./openbot.ts";
 import { Store } from "./store.ts";
-import { type InboxRequest, type Message, type RequestState, type Snapshot, type Source, type Thread, transitions } from "./types.ts";
+import { type InboxRequest, type Message, type RequestState, type Snapshot, type Source, type Thread } from "./types.ts";
 import { work } from "./work.ts";
 
 const THREAD_LIMIT = 50;
@@ -76,8 +76,8 @@ function parseRequest(text: string, now: string): InboxRequest {
   if (typeof raw["botId"] !== "string" || raw["botId"] === "") throw new Error("a request needs a botId");
   const kind = raw["kind"];
   if (kind !== "review" && kind !== "question") throw new Error('kind must be "review" or "question"');
-  const state = (raw["state"] as RequestState | undefined) ?? "pending";
-  if (!Object.hasOwn(transitions, state)) throw new Error(`unknown state: ${String(state)}`);
+  // Only the owner moves a request on, so a bot cannot hand in one that is already approved
+  if (raw["state"] !== undefined && raw["state"] !== "pending") throw new Error("a new request has to be pending");
   return {
     id: raw["id"],
     botId: raw["botId"],
@@ -87,10 +87,10 @@ function parseRequest(text: string, now: string): InboxRequest {
     options: (raw["options"] as string[] | undefined) ?? [],
     action: (raw["action"] as string | null | undefined) ?? null,
     target: (raw["target"] as InboxRequest["target"] | undefined) ?? null,
-    state,
-    answer: (raw["answer"] as string | null | undefined) ?? null,
-    note: (raw["note"] as string | null | undefined) ?? null,
-    replacedBy: (raw["replacedBy"] as string | null | undefined) ?? null,
+    state: "pending",
+    answer: null,
+    note: null,
+    replacedBy: null,
     createdAt: typeof raw["createdAt"] === "string" ? raw["createdAt"] : now,
     updatedAt: typeof raw["updatedAt"] === "string" ? raw["updatedAt"] : now,
   };
@@ -101,6 +101,7 @@ function decide(store: Store, id: string, decision: string, at: string): { reque
   const to: RequestState = decision === "approve" ? "approved" : "rejected";
   const request = store.get(id);
   if (request === null) throw new Error(`no such request: ${id}`);
+  if (request.kind !== "review") throw new Error(`only a review takes a decision, and ${id} is a ${request.kind}`);
   // The same decision twice is the same outcome, so report where the request stands.
   if (request.state === to) return { request };
   const result = store.transition({ id, expected: request.state, to, actor: `decide/${decision}`, at });

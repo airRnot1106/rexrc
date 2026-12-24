@@ -123,6 +123,6 @@ export class FakeExecutor implements Executor {
     this.#append({ at: new Date().toISOString(), key, phase: "effect", action, slug: slugOf(target), revision: target.revision });
     this.writeTarget(target, { state: "done", revision: target.revision });
     crashIfAsked("after-effect");
-    return { result: "done", note: null };
+    return { result: "done", note: "試験用の実行先のため、実際には何も変更していません" };
   }
 }

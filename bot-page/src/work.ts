@@ -11,18 +11,20 @@ export type WorkReport = {
   executed: { id: string; result: string; state: RequestState }[];
 };
 
-/** The id of the request that replaces an invalidated one. Deterministic, so a retry adds nothing. */
-export function replacementId(id: string, revision: string): string {
-  const marker = "~at-";
-  const base = id.includes(marker) ? id.slice(0, id.indexOf(marker)) : id;
-  return `${base}${marker}${revision.slice(0, 12)}`;
+/**
+ * The id of the request that replaces an invalidated one. It counts up rather than naming the
+ * revision, as a request can be replaced at the same revision more than once.
+ */
+export function replacementId(id: string): string {
+  const [, base = id, count = "1"] = /^(.*)~(\d+)$/s.exec(id) ?? [];
+  return `${base}~${Number(count) + 1}`;
 }
 
 function replacement(request: InboxRequest, revision: string, at: string): InboxRequest | undefined {
   if (request.target === null) return undefined;
   return {
     ...request,
-    id: replacementId(request.id, revision),
+    id: replacementId(request.id),
     target: { ...request.target, revision },
     state: "pending",
     answer: null,
