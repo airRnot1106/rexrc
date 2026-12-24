@@ -57,87 +57,12 @@ if ok then
   rex.bind("ctrl+b>ctrl+n", "workspaces_open")
 end
 
-if rex.plugin then
-  local rex_bot_lua = os.getenv("HOME") .. "/.config/rex/result-rex-bot/share/rex-bot/lua/"
-  if not io.open(rex_bot_lua .. "rex-bot/init.lua") then
-    rex.log("rex-bot is not built. Run: nix build .#rex-bot -o result-rex-bot")
-  end
-  package.path = rex_bot_lua .. "?.lua;" .. rex_bot_lua .. "?/init.lua;" .. package.path
-  rex.plugin { name = "rex-bot", module = "rex-bot" }
-  local rex_bot_bin = os.getenv("HOME") .. "/.config/rex/result-rex-bot/bin/rex-bot"
-  local ACTIVITY_LABEL = "Bots activity"
-  local function find_bots()
-    local listed, err = rex.session.list {}
-    if not listed then error("can't list the sessions: " .. tostring(err), 0) end
-    for _, session in ipairs(listed.sessions or {}) do
-      local view = rex.session.view { session_id = session.session_id }
-      for _, window in ipairs(view and view.windows or {}) do
-        for _, layer in ipairs(window.layers) do
-          for _, block in ipairs(layer.blocks) do
-            if block.flavor == "dev.rex-bot.inbox" then return session.session_id, window.window_id, block.block_id end
-          end
-        end
-      end
-    end
-  end
-  local function has_label(session_id, label)
-    local view = rex.session.view { session_id = session_id }
-    for _, window in ipairs(view and view.windows or {}) do
-      for _, layer in ipairs(window.layers) do
-        for _, block in ipairs(layer.blocks) do
-          if block.label == label then return true end
-        end
-      end
-    end
-    return false
-  end
-  -- Rex's activity view takes the OSC 7501 reports of a program in a terminal, so the bots' states
-  -- come from a small terminal under the pane rather than from the pane itself.
-  local function add_activity(session_id, anchor_id)
-    if has_label(session_id, ACTIVITY_LABEL) then return end
-    local _, err = rex.session.new_split {
-      session_id = session_id,
-      anchor_id = anchor_id,
-      direction = "vertical",
-      side = "after",
-      ratio = 0.95,
-      layout = rex.layout.block {
-        flavor = "com.superlogical.terminal.shell",
-        label = ACTIVITY_LABEL,
-        -- Rex keeps no status from a program it starts through the login wrapper
-        options = { shell = "none", login = false, command = { rex_bot_bin, "activity" } },
-      },
-    }
-    if err then error(tostring(err), 0) end
-  end
-  local function put_first(session_id)
-    local listed = rex.session.list {}
-    local first = listed and listed.sessions[1]
-    if not first or first.session_id == session_id then return end
-    local _, err = rex.session.move { session_id = session_id, before_session_id = first.session_id }
-    if err then rex.log("can't move the bots to the top: " .. tostring(err)) end
-  end
-  rex.action {
-    name = "bots_open",
-    title = "Bots: Open",
-    run = function()
-      local session_id, window_id, block_id = find_bots()
-      if not session_id then
-        local made, err = rex.session.create {
-          label = "Bots",
-          initial_windows = {
-            { window_label = "Bots", layout = rex.layout.block { flavor = "dev.rex-bot.inbox" } },
-          },
-        }
-        if not made then error("can't open the bots: " .. tostring(err), 0) end
-        session_id, window_id = made.session_id, made.initial_windows[1].window_id
-        block_id = made.initial_windows[1].block_ids[1]
-      end
-      local added, activity_err = pcall(add_activity, session_id, block_id)
-      if not added then rex.log("can't add the activity terminal: " .. tostring(activity_err)) end
-      put_first(session_id)
-      rex.client.queue("session.select", { session_id = session_id, window_id = window_id })
-    end,
-  }
-  rex.bind("ctrl+b>ctrl+a", "bots_open")
-end
+-- Built into ./result-rex-bot by: nix build ~/dev/github.com/airRnot1106/rex-bot#rex-bot -o result-rex-bot
+local rex_bot = os.getenv("HOME") .. "/.config/rex/result-rex-bot"
+local rex_bot_lua = rex_bot .. "/share/rex-bot/lua/"
+package.path = rex_bot_lua .. "?.lua;" .. rex_bot_lua .. "?/init.lua;" .. package.path
+require("rex-bot").setup {
+  bin = rex_bot .. "/bin/rex-bot",
+  merge_tool = os.getenv("HOME") .. "/.hermes/rex-bot-merge",
+}
+rex.bind("ctrl+b>ctrl+a", "bots_open")

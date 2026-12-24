@@ -29,26 +29,6 @@
       system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        rexBot = pkgs.stdenvNoCC.mkDerivation {
-          pname = "rex-bot";
-          version = "0.1.0";
-          src = ./rex-bot;
-          nativeBuildInputs = [ pkgs.makeWrapper ];
-          dontBuild = true;
-          dontConfigure = true;
-          installPhase = ''
-            runHook preInstall
-            mkdir -p "$out/share/rex-bot"
-            cp -r src package.json "$out/share/rex-bot/"
-            if [ -d lua ]; then
-              cp -r lua "$out/share/rex-bot/"
-            fi
-            makeWrapper ${pkgs.lib.getExe pkgs.nodejs_24} "$out/bin/rex-bot" \
-              --add-flags "$out/share/rex-bot/src/cli.ts"
-            runHook postInstall
-          '';
-          meta.mainProgram = "rex-bot";
-        };
         treefmt = treefmt-nix.lib.evalModule pkgs {
           projectRootFile = "flake.nix";
           programs.nixfmt.enable = true;
@@ -80,30 +60,10 @@
       {
         # init.lua loads the plugin through a result link: nix build .#rex-workspaces -o result
         packages.rex-workspaces = rex-workspaces.packages.${system}.default;
-        packages.rex-bot = rexBot;
         formatter = treefmt.config.build.wrapper;
         checks = {
           formatting = treefmt.config.build.check self;
           git-hooks = hooks;
-          rex-bot =
-            pkgs.runCommand "rex-bot-tests"
-              {
-                nativeBuildInputs = [
-                  pkgs.nodejs_24
-                  pkgs.sqlite
-                  pkgs.luajit
-                ];
-              }
-              ''
-                cp -r ${./rex-bot} rex-bot
-                chmod -R u+w rex-bot
-                cd rex-bot
-                export HOME="$TMPDIR"
-                node --test
-                luajit test/markdown.test.lua
-                luajit test/ui.test.lua
-                touch "$out"
-              '';
         };
         devShells.default = pkgs.mkShell {
           inherit (hooks) shellHook;
