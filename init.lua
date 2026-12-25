@@ -64,5 +64,10 @@ package.path = rex_bot_lua .. "?.lua;" .. rex_bot_lua .. "?/init.lua;" .. packag
 require("rex-bot").setup {
   bin = rex_bot .. "/bin/rex-bot",
   merge_tool = os.getenv("HOME") .. "/.hermes/rex-bot-merge",
+  task = {
+    repos = os.getenv("HOME") .. "/dev/github.com",
+    worktrees = os.getenv("HOME") .. "/dev/worktrees",
+    command = { os.getenv("HOME") .. "/.nix-profile/bin/claude" },
+  },
 }
 rex.bind("ctrl+b>ctrl+a", "bots_open")
